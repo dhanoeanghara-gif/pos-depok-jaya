@@ -594,6 +594,64 @@
           </div>
         </div>
 
+        <!-- Ringkasan KPI Jenis Order & Metode Pembayaran -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <!-- Jenis Order (Dine-in & Takeaway) -->
+          <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+              <span class="text-xs font-extrabold text-navy-800 uppercase tracking-wider">Pendapatan per Jenis Order</span>
+              <i data-lucide="utensils-crossed" class="w-4 h-4 text-brandOrange-500"></i>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="p-3.5 rounded-xl bg-blue-50/70 border border-blue-100">
+                <div class="flex items-center justify-between mb-1">
+                  <span class="text-xs font-bold text-blue-800">Dine-in (Makan di Tempat)</span>
+                  <i data-lucide="utensils" class="w-4 h-4 text-blue-600"></i>
+                </div>
+                <p class="text-lg font-extrabold font-mono text-navy-800" id="kpi-order-dinein">Rp 0</p>
+              </div>
+              <div class="p-3.5 rounded-xl bg-amber-50/70 border border-amber-100">
+                <div class="flex items-center justify-between mb-1">
+                  <span class="text-xs font-bold text-amber-800">Takeaway (Bawa Pulang)</span>
+                  <i data-lucide="package" class="w-4 h-4 text-amber-600"></i>
+                </div>
+                <p class="text-lg font-extrabold font-mono text-navy-800" id="kpi-order-takeaway">Rp 0</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Metode Pembayaran (Tunai, QRIS, Debit/Kredit) -->
+          <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+              <span class="text-xs font-extrabold text-navy-800 uppercase tracking-wider">Pendapatan per Metode Pembayaran</span>
+              <i data-lucide="wallet-cards" class="w-4 h-4 text-emerald-600"></i>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div class="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-100">
+                <div class="flex items-center justify-between mb-1">
+                  <span class="text-xs font-bold text-emerald-800">Tunai</span>
+                  <i data-lucide="banknote" class="w-4 h-4 text-emerald-600"></i>
+                </div>
+                <p class="text-base font-extrabold font-mono text-navy-800" id="kpi-pay-tunai">Rp 0</p>
+              </div>
+              <div class="p-3.5 rounded-xl bg-sky-50/70 border border-sky-100">
+                <div class="flex items-center justify-between mb-1">
+                  <span class="text-xs font-bold text-sky-800">QRIS</span>
+                  <i data-lucide="qr-code" class="w-4 h-4 text-sky-600"></i>
+                </div>
+                <p class="text-base font-extrabold font-mono text-navy-800" id="kpi-pay-qris">Rp 0</p>
+              </div>
+              <div class="p-3.5 rounded-xl bg-purple-50/70 border border-purple-100">
+                <div class="flex items-center justify-between mb-1">
+                  <span class="text-xs font-bold text-purple-800">Debit/Kredit</span>
+                  <i data-lucide="credit-card" class="w-4 h-4 text-purple-600"></i>
+                </div>
+                <p class="text-base font-extrabold font-mono text-navy-800" id="kpi-pay-card">Rp 0</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- Top 20 Best Selling Menus -->
         <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
           <div class="p-5 border-b border-slate-200 flex items-center justify-between">
@@ -2677,7 +2735,20 @@
       let totalMenuGross = 0;
       const menuStats = {};
 
+      let dineInRevenue = 0;
+      let takeawayRevenue = 0;
+      let tunaiRevenue = 0;
+      let qrisRevenue = 0;
+      let cardRevenue = 0;
+
       trxs.forEach(t => {
+        if (t.orderType === 'Dine-in') dineInRevenue += t.grandTotal;
+        else if (t.orderType === 'Takeaway') takeawayRevenue += t.grandTotal;
+
+        if (t.paymentMethod === 'Tunai') tunaiRevenue += t.grandTotal;
+        else if (t.paymentMethod === 'QRIS') qrisRevenue += t.grandTotal;
+        else if (t.paymentMethod === 'Kartu Debit/Kredit') cardRevenue += t.grandTotal;
+
         t.items.forEach(item => {
           totalItemsSold += item.qty;
           totalMenuGross += (item.price * item.qty);
@@ -2696,6 +2767,12 @@
       document.getElementById('kpi-avg-trx').textContent = formatRupiah(avgTrx);
       document.getElementById('kpi-items-sold').textContent = `${totalItemsSold} Porsi`;
       document.getElementById('kpi-avg-item').textContent = formatRupiah(avgPricePerMenu);
+
+      document.getElementById('kpi-order-dinein').textContent = formatRupiah(dineInRevenue);
+      document.getElementById('kpi-order-takeaway').textContent = formatRupiah(takeawayRevenue);
+      document.getElementById('kpi-pay-tunai').textContent = formatRupiah(tunaiRevenue);
+      document.getElementById('kpi-pay-qris').textContent = formatRupiah(qrisRevenue);
+      document.getElementById('kpi-pay-card').textContent = formatRupiah(cardRevenue);
 
       const top20 = Object.values(menuStats).sort((a, b) => b.qty - a.qty).slice(0, 20);
       const tbody = document.getElementById('top-menus-table-body');
