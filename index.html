@@ -1175,15 +1175,42 @@
       gasUrl: ''
     };
 
+    function getLocalDateStr(dateObj = new Date()) {
+      const pad = n => String(n).padStart(2, '0');
+      return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())}`;
+    }
+
+    function normalizeDateStr(input) {
+      if (!input) return getLocalDateStr(new Date());
+      if (input instanceof Date && !isNaN(input.getTime())) {
+        return getLocalDateStr(input);
+      }
+      const str = String(input).replace(/^'/, '').trim();
+      const isoMatch = str.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+      if (isoMatch) {
+        return `${isoMatch[1]}-${isoMatch[2].padStart(2, '0')}-${isoMatch[3].padStart(2, '0')}`;
+      }
+      const dmyMatch = str.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+      if (dmyMatch) {
+        return `${dmyMatch[3]}-${dmyMatch[2].padStart(2, '0')}-${dmyMatch[1].padStart(2, '0')}`;
+      }
+      const parsed = new Date(str);
+      if (!isNaN(parsed.getTime())) {
+        return getLocalDateStr(parsed);
+      }
+      return str.slice(0, 10);
+    }
+
     function generateInitialTransactions() {
       const now = new Date();
-      const todayStr = now.toISOString().split('T')[0];
-      const yesterday = new Date(now.getTime() - 86400000).toISOString().split('T')[0];
+      const todayStr = getLocalDateStr(now);
+      const yesterday = getLocalDateStr(new Date(now.getTime() - 86400000));
 
       return [
         {
           invoice: 'INV-20261208-001',
           timestamp: `${todayStr} 10:15:22`,
+          dateStr: todayStr,
           orderType: 'Dine-in',
           cashier: 'Kasir Utama',
           items: [
@@ -1205,6 +1232,7 @@
         {
           invoice: 'INV-20261208-002',
           timestamp: `${todayStr} 11:30:05`,
+          dateStr: todayStr,
           orderType: 'Takeaway',
           cashier: 'Administrator Alfa',
           items: [
@@ -1225,6 +1253,7 @@
         {
           invoice: 'INV-20261207-003',
           timestamp: `${yesterday} 18:45:10`,
+          dateStr: yesterday,
           orderType: 'Dine-in',
           cashier: 'Kasir Utama',
           items: [
@@ -1275,7 +1304,11 @@
       state.menus = JSON.parse(localStorage.getItem('alfa_menus')) || DEFAULT_MENUS;
       state.users = JSON.parse(localStorage.getItem('alfa_users')) || DEFAULT_USERS;
       state.settings = { ...DEFAULT_SETTINGS, ...(JSON.parse(localStorage.getItem('alfa_settings')) || {}) };
-      state.transactions = JSON.parse(localStorage.getItem('alfa_transactions')) || generateInitialTransactions();
+      const rawTransactions = JSON.parse(localStorage.getItem('alfa_transactions')) || generateInitialTransactions();
+      state.transactions = rawTransactions.map(t => ({
+        ...t,
+        dateStr: normalizeDateStr(t.dateStr || t.timestamp)
+      }));
 
       // Pulihkan koneksi WiFi printer jika sebelumnya disimpan aktif
       if (state.settings.wifiPrinterConnected && state.settings.wifiPrinterIp) {
@@ -1338,7 +1371,12 @@
           if (json.data.categories?.length) state.categories = json.data.categories;
           if (json.data.menus?.length) state.menus = json.data.menus;
           if (json.data.users?.length) state.users = json.data.users;
-          if (json.data.transactions?.length) state.transactions = json.data.transactions;
+          if (json.data.transactions?.length) {
+            state.transactions = json.data.transactions.map(t => ({
+              ...t,
+              dateStr: normalizeDateStr(t.dateStr || t.timestamp)
+            }));
+          }
           if (json.data.settings) {
             state.settings = { ...state.settings, ...json.data.settings, gasUrl: url };
           }
@@ -2134,10 +2172,11 @@
       const totals = getCartTotals();
       const now = new Date();
       const pad = n => String(n).padStart(2, '0');
-      const datePart = `${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}`;
+      const todayDateStr = getLocalDateStr(now);
+      const datePart = todayDateStr.replace(/-/g, '');
       const seq = String(state.transactions.length + 1).padStart(3, '0');
       const invoiceNo = `INV-${datePart}-${seq}`;
-      const timestamp = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+      const timestamp = `${todayDateStr} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
 
       const isCash = state.selectedPaymentMethod === 'Tunai';
       const cashReceived = isCash ? (Number(document.getElementById('checkout-cash-received').value) || totals.grandTotal) : totals.grandTotal;
@@ -2146,6 +2185,7 @@
       const newTrx = {
         invoice: invoiceNo,
         timestamp,
+        dateStr: todayDateStr,
         orderType: state.orderType,
         cashier: state.currentUser.name,
         items: JSON.parse(JSON.stringify(state.cart)),
@@ -2273,10 +2313,10 @@
       const method = document.getElementById('filter-trx-method').value;
 
       const filtered = state.transactions.filter(t => {
-        const trxDate = t.timestamp.split(' ')[0];
+        const trxDate = normalizeDateStr(t.dateStr || t.timestamp);
         const matchSearch = t.invoice.toLowerCase().includes(search);
-        const matchStart = !start || trxDate >= start;
-        const matchEnd = !end || trxDate <= end;
+        const matchStart = !start || trxDate >= normalizeDateStr(start);
+        const matchEnd = !end || trxDate <= normalizeDateStr(end);
         const matchMethod = method === 'ALL' || t.paymentMethod === method;
         return matchSearch && matchStart && matchEnd && matchMethod;
       });
@@ -2603,25 +2643,25 @@
     function getFilteredReportTransactions() {
       const period = document.getElementById('report-period').value;
       const now = new Date();
-      const todayStr = now.toISOString().split('T')[0];
+      const todayStr = getLocalDateStr(now);
+      const weekAgoStr = getLocalDateStr(new Date(now.getTime() - 7 * 86400000));
+      const currentMonthPrefix = todayStr.slice(0, 7);
 
       return state.transactions.filter(t => {
         if (t.status !== 'Selesai') return false;
-        const trxDateStr = t.timestamp.split(' ')[0];
-        const trxDate = new Date(trxDateStr);
+        const trxDateStr = normalizeDateStr(t.dateStr || t.timestamp);
 
         if (period === 'today') return trxDateStr === todayStr;
         if (period === 'week') {
-          const weekAgo = new Date(now.getTime() - 7 * 86400000);
-          return trxDate >= weekAgo;
+          return trxDateStr >= weekAgoStr && trxDateStr <= todayStr;
         }
         if (period === 'month') {
-          return trxDate.getMonth() === now.getMonth() && trxDate.getFullYear() === now.getFullYear();
+          return trxDateStr.startsWith(currentMonthPrefix);
         }
         if (period === 'custom') {
           const s = document.getElementById('report-start').value;
           const e = document.getElementById('report-end').value;
-          return (!s || trxDateStr >= s) && (!e || trxDateStr <= e);
+          return (!s || trxDateStr >= normalizeDateStr(s)) && (!e || trxDateStr <= normalizeDateStr(e));
         }
         return true;
       });
